@@ -16,11 +16,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Works whether the project is in the repo root or inside a subfolder (e.g. aurixhub/).
+      # Works whether the project is in the repo root, inside a subfolder (e.g. aurixhub/), or still packed in a .zip
+      # in the repo root (GitHub's web upload does not unpack zips): the newest-named zip is unpacked into _unzipped.
       - name: Locate Gradle project
         id: proj
         run: |
           f=$(find . -maxdepth 3 -name settings.gradle -not -path './.git/*' | head -n1)
+          if [ -z "$f" ]; then
+            z=$(find . -maxdepth 1 -name '*.zip' | sort -V | tail -n1)
+            if [ -n "$z" ]; then
+              echo "No settings.gradle in the repo, unpacking $z into _unzipped"
+              rm -rf _unzipped && mkdir _unzipped && unzip -q "$z" -d _unzipped
+              f=$(find _unzipped -maxdepth 3 -name settings.gradle | head -n1)
+            fi
+          fi
           if [ -z "$f" ]; then
             echo "::error::No settings.gradle found. Upload the mod files (build.gradle, settings.gradle, src/) to the repo."
             ls -R . | head -50
@@ -74,3 +83,9 @@ jobs:
 
       - name: Upload jar (game jar only, no sources jar)
         uses: actions/upload-artifact@v4
+        with:
+          name: aurixhub-jar
+          path: |
+            ${{ steps.proj.outputs.dir }}/build/libs/*.jar
+            !${{ steps.proj.outputs.dir }}/build/libs/*-sources.jar
+          if-no-files-found: error
